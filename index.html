@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Central Wasatch map, draft 1</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+:root{--paper:#f8f6f1;--ink:#2a2420;--line:#d9d3c7;--chip:#ffffffee}
+@media (prefers-color-scheme:dark){:root{--paper:#26231f;--ink:#f1ede6;--line:#4a443c;--chip:#34302bee}}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#map{position:fixed;inset:0;background:var(--paper)}
+.leaflet-container{background:var(--paper);font:inherit}
+</style>
+<div id="map" role="application" aria-label="Zoomable draft map of the Central Wasatch"></div>
+
+<style>
+#top{position:fixed;left:10px;top:10px;z-index:500;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:7px 11px;max-width:calc(100% - 84px)}
+#top b{font-weight:650;letter-spacing:.02em}
+#top span{display:block;font-size:12px;opacity:.78}
+</style>
+<div id="top"><b>The Central Wasatch</b><span id="zoomnote">Draft 1. Pinch or scroll to zoom.</span></div>
+
+<style>
+#jump{position:fixed;left:0;right:0;bottom:22px;z-index:500;display:flex;gap:8px;overflow-x:auto;padding:8px 10px;scrollbar-width:none}
+#jump::-webkit-scrollbar{display:none}
+#jump button{flex:0 0 auto;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:inherit;font-weight:550}
+#jump button:active{transform:scale(.97)}
+#credit{position:fixed;left:0;right:0;bottom:0;z-index:500;height:22px;line-height:22px;padding:0 10px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--chip);border-top:1px solid var(--line)}
+#credit a{color:inherit}
+</style>
+<nav id="jump" aria-label="Jump to a place"></nav>
+<div id="credit">Draft for review, not for navigation. Elevation: USGS 3D Elevation Program. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</div>
+
+<style>
+#about{position:fixed;left:10px;right:10px;bottom:84px;z-index:600;max-width:560px;max-height:min(70vh,560px);margin:0 auto;overflow:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px 16px 16px;box-shadow:0 8px 30px #0003}
+#about[hidden]{display:none}
+#about h2{margin:0 44px 8px 0;font-size:17px}
+#about h3{margin:14px 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+#about ol,#about ul{margin:0;padding-left:20px}
+#about li{margin:5px 0}
+#about p{margin:6px 0 0}
+#aboutclose{position:absolute;right:10px;top:10px;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:inherit}
+</style>
+<section id="about" hidden aria-labelledby="abouttitle">
+  <button id="aboutclose" type="button">Close</button>
+  <h2 id="abouttitle">How this draft was made</h2>
+  <ol>
+    <li><b>Terrain.</b> Elevation from the U.S. Geological Survey's 3D Elevation Program, about 10 meters per cell. It became the shaded relief and <span data-f="contour_levels"></span> levels of contour lines, one every 40 feet.</li>
+    <li><b>Trails, roads, names, boundaries.</b> OpenStreetMap, the Utah extract, with data to 21 Dec 2026.</li>
+    <li><b>Sorting.</b> Written rules put every path into a class: maintained trail, backcountry route, bike trail or Bonneville Shoreline Trail. Paths the rules can't place are drawn as "not yet verified".</li>
+    <li><b>Mileage.</b> Trails are split at junctions, and each stretch is measured along the ground with the elevation data.</li>
+    <li><b>Lettering.</b> A program placed <span data-f="labels"></span> labels and refused any overlap. <span data-f="labels_left_out"></span> names and figures did not fit and wait for a later pass.</li>
+    <li><b>Print file.</b> 60 x 96 inches at 300 dots per inch, which is 18,000 x 28,800 pixels. This page shows it in <span data-f="tiles"></span> tiles.</li>
+  </ol>
+  <h3>By the numbers</h3>
+  <ul>
+    <li><span data-f="maintained_mi"></span> miles of maintained trail and <span data-f="backcountry_mi"></span> of backcountry route</li>
+    <li><span data-f="shoreline_mi"></span> miles of Bonneville Shoreline Trail and <span data-f="bike_mi"></span> of bike-first trail</li>
+    <li><span data-f="mileages"></span> mileage figures and <span data-f="summits"></span> summits</li>
+  </ul>
+  <h3>What it is not</h3>
+  <p>Not field-checked and not for navigation. <span data-f="unverified_mi"></span> miles of path are unverified, and summit heights still need a sign-off.</p>
+</section>
+
+<script src="lib/leaflet.js"></script>
+<script>
+// Sheet facts written by the tile builder (wasatch_map/tiles.py).
+const M = {"w": 18000, "h": 28800, "top": 5, "tile": 1024, "top_tile": 1536, "places": [{"name": "Lake Blanche", "x": 8235, "y": 12760}, {"name": "Mount Olympus", "x": 5368, "y": 10096}, {"name": "Timpanogos", "x": 10102, "y": 23302}, {"name": "Brighton and Alta", "x": 11651, "y": 13157}, {"name": "Park City", "x": 15433, "y": 10419}, {"name": "Ensign Peak", "x": 856, "y": 3241}, {"name": "Lone Peak", "x": 5941, "y": 16555}], "panel": [315, 24915, 5415, 28485], "note": "Draft for review, not for navigation. Built 22 Dec 2026 from commit 86d027f.", "scale": 26400, "facts": {"maintained_mi": 1190, "backcountry_mi": 398, "shoreline_mi": 70.5, "bike_mi": 154, "unverified_mi": 48, "mileages": 1552, "labels": 6757, "labels_left_out": 703, "summits": 204, "contour_levels": 187, "tiles": 420}};
+const Z = M.top;          // top tile level = the print itself
+const HALF = 2;           // tile images are shown at half size so they stay sharp on phone screens
+const ll = (x, y) => L.latLng(-(y / HALF) / 2 ** Z, (x / HALF) / 2 ** Z);
+const sheet = L.latLngBounds(ll(0, M.h), ll(M.w, 0));
+
+const map = L.map('map', {
+  crs: L.CRS.Simple, minZoom: -3, maxZoom: Z + 1, zoomSnap: 0, zoomDelta: 0.75,
+  wheelPxPerZoomLevel: 90, attributionControl: false, zoomControl: false,
+  maxBounds: sheet.pad(0.2), maxBoundsViscosity: 0.85, bounceAtZoomLimits: false
+});
+L.control.zoom({position: 'topright'}).addTo(map);
+// Levels below the print: 1,024 px tiles. They stay underneath as a fallback while the top level loads.
+L.tileLayer('t/{z}/{x}_{y}.webp', {
+  tileSize: M.tile / HALF, minNativeZoom: 0, maxNativeZoom: Z - 1, minZoom: -3, maxZoom: Z + 1,
+  bounds: sheet, noWrap: true, keepBuffer: 1, zIndex: 1
+}).addTo(map);
+// The print itself: one level of larger tiles, shown once the view is closer to it than to the level below.
+L.tileLayer('u/{x}_{y}.webp', {
+  tileSize: M.top_tile / HALF, minNativeZoom: Z, maxNativeZoom: Z, minZoom: Z, maxZoom: Z + 1,
+  bounds: sheet, noWrap: true, keepBuffer: 0, zIndex: 2
+}).addTo(map);
+// Keep the sheet clear of the title chip and the row of buttons.
+const FIT = {paddingTopLeft: [8, 8], paddingBottomRight: [8, 76]};
+map.fitBounds(sheet, FIT);
+map.setMinZoom(map.getBoundsZoom(sheet) - 0.6);
+
+// How close the view is to the print's own pixels.
+const note = document.getElementById('zoomnote');
+function describe() {
+  const perScreenPx = HALF * 2 ** (Z - map.getZoom()) / (window.devicePixelRatio || 1);
+  if (perScreenPx > 1.15) note.textContent = 'Draft 1. Zoom in for more detail.';
+  else if (perScreenPx > 0.85) note.textContent = 'Draft 1. Full print resolution.';
+  else note.textContent = 'Draft 1. Past print resolution, enlarged.';
+}
+map.on('zoom zoomend moveend', describe);
+describe();
+
+const jump = document.getElementById('jump');
+function chip(label, go) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.addEventListener('click', go);
+  jump.appendChild(b);
+}
+chip('Whole map', () => map.flyToBounds(sheet, FIT));
+chip('Legend', () => map.flyToBounds(L.latLngBounds(ll(M.panel[0], M.panel[3]), ll(M.panel[2], M.panel[1])), FIT));
+for (const p of M.places) chip(p.name, () => map.flyTo(ll(p.x, p.y), Z - 1));
+
+// "How it was made" panel. Figures come from the build log by way of the tile builder.
+const about = document.getElementById('about');
+for (const el of about.querySelectorAll('[data-f]')) {
+  const v = (M.facts || {})[el.dataset.f];
+  el.textContent = v === undefined ? 'many' : Number(v).toLocaleString('en-US');
+}
+const madeChip = document.createElement('button');
+madeChip.type = 'button';
+madeChip.textContent = 'How it was made';
+madeChip.setAttribute('aria-expanded', 'false');
+jump.insertBefore(madeChip, jump.children[2] || null);
+function showAbout(on) { about.hidden = !on; madeChip.setAttribute('aria-expanded', String(on)); }
+madeChip.addEventListener('click', () => showAbout(about.hidden));
+document.getElementById('aboutclose').addEventListener('click', () => showAbout(false));
+addEventListener('keydown', e => { if (e.key === 'Escape') showAbout(false); });
+map.on('click', () => showAbout(false));
+</script>
+</body>
+</html>
